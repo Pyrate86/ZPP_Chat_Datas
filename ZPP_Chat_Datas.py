@@ -4,9 +4,9 @@ import time
 
 year = "2025"
 
-files = [f"{year}/01 - [9-5-25] ZEventPlays - ZEvent joue à Pokémon Soul Silver ! - Chat.json", f"{year}/02 - [9-5-25] ZEventPlays - ZEvent 2025 joue à Pokémon version Blanche ! - Chat.json", f"{year}/03 - [9-7-25] ZEventPlays - ZEvent 2025 joue à Pokémon version Blanche ! - Chat.json"]
+# files = [f"{year}/01 - [9-5-25] ZEventPlays - ZEvent joue à Pokémon Soul Silver ! - Chat.json", f"{year}/02 - [9-5-25] ZEventPlays - ZEvent 2025 joue à Pokémon version Blanche ! - Chat.json", f"{year}/03 - [9-7-25] ZEventPlays - ZEvent 2025 joue à Pokémon version Blanche ! - Chat.json"]
 
-# files = [f"{year}/01 - TEST.json"]
+files = [f"{year}/01 - TEST.json"]
 
 class User:
 	def __init__(self, _id, name):
@@ -76,11 +76,16 @@ def get_messages(filename, time_offset=0, last=False):
 			scrapped_msg[user_id] = User(user_id, user_name)
 			link_id_name[user_name] = user_id
 
-		useless = False if user_id not in msg_dbls else True
-		if user_name == "ZEventPlays" : useless = False
+		tmp_stat = {"a":0, "b":0, "x":0, "y":0, "start":0, "select":0, "haut":0, "bas":0, "gauche":0, "droite":0, "l":0, "r":0, "autre":0}
 
-		if user_id not in msg_dbls and user_name != "ZEventPlays":
-			msg_dbls.append(user_id)
+		useless = False
+		if check_cmd(scrapped_msg[user_id],msg_body, tmp_stat) and user_name != "ZEventPlays": # Check if msg_body is a command and not ZEventPlays
+			if user_id in msg_dbls: useless = True # if it's the 2nd or more command, it's useless
+
+
+		if check_cmd(scrapped_msg[user_id],msg_body, tmp_stat):
+			if user_id not in msg_dbls and user_name != "ZEventPlays":
+				msg_dbls.append(user_id)
 
 		scrapped_msg[user_id].add_message(msg_time + time_offset, msg_Dname, current_mode, msg_body, useless=useless)
 
@@ -97,9 +102,9 @@ def get_messages(filename, time_offset=0, last=False):
 
 def check_cmd(user, msg_body, stat):
 	if (user.name == "zeventplays") :
-		stat["autre"] += 1 # TODO : calculer les resultats des polls
-		return
-	if msg_body.lower().startswith("start "): stat['start'] += 1
+		if msg_body.lower().startswith("bravo"): msg_body = msg_body.split(':')[-1].strip()
+		else: return False
+	if msg_body.lower().startswith("start"): stat['start'] += 1
 	elif msg_body.lower().startswith("select"): stat['select'] += 1
 	elif msg_body.lower().startswith("haut"): stat['haut'] += 1
 	elif msg_body.lower().startswith("up"): stat['haut'] += 1
@@ -115,7 +120,11 @@ def check_cmd(user, msg_body, stat):
 	elif msg_body.lower().startswith("y"): stat['y'] += 1
 	elif msg_body.lower().startswith("l"): stat['l'] += 1
 	elif msg_body.lower().startswith("r"): stat['r'] += 1
-	else: stat["autre"] += 1
+	else:
+		stat["autre"] += 1
+		if (user.name == "zeventplays") : print(msg_body)
+		return False
+	return True
 
 def to_hms(s):
 	m, s = divmod(s, 60)
@@ -147,9 +156,12 @@ for name in files:
 	new_time = timeline_mode[-1]
 	timeline_mode = timeline_mode[:-1]
 
-
-# print(timeline_mode)
-# print(nb_anar, time_anar, nb_demo, time_demo)
+### DEBUG ###
+for user_id in scrapped_msg:
+	print(f"id : {scrapped_msg[user_id].id} name : {scrapped_msg[user_id].name}\nMessages :")
+	for msg in scrapped_msg[user_id].messages:
+		print(f"\t - [{msg.msg_body}] => {'Useless' if msg.useless else 'Useful'}")
+### END DEBUG ###
 
 total_time = to_hms(timeline_mode[-1])
 anar_hours = to_hms(time_anar)
@@ -165,23 +177,23 @@ with open(filename, 'w', encoding="utf8") as f:
 	f.write(f"\t- {print_time(demo_hours[0], demo_hours[1], demo_hours[2])} ({time_demo:>6d} secondes) Démocraties  soit {print_time(demo_moyenne[0], demo_moyenne[1], demo_moyenne[2])} secondes par Démocraties  en moyenne\n")
 	f.write(103*('='))
 	f.write("\n")
-
 	top = 1
 	scrapped_ordered = dict(sorted(scrapped_msg.items(), key=lambda item: len(item[1].messages), reverse=True))
 	yy = {}
-	i = 1
-	skip = False
+
 	for user in scrapped_ordered.values():
-		print(f"{i:>5d} / {len(scrapped_ordered)} ({(i / len(scrapped_ordered) * 100):.2f}%)")
-		i+=1
 		total_msg, anar_msg, demo_msg, demo_wo_dbls_msg, demo_dbls_msg = 0, 0, 0, 0, 0
 		alias = []
 		for m in user.messages:
 
-			skip = False
 			if m.user_display_name == "ZEventPlays":
-				skip = True
-			if skip:
+				check_cmd(user, m.msg_body, user.stats_demo)
+
+				if check_cmd(user, m.msg_body, user.stats):
+					total_msg += 1
+
+				if m.user_display_name not in alias:
+					alias.append(m.user_display_name)
 				continue
 
 			total_msg += 1
@@ -191,12 +203,13 @@ with open(filename, 'w', encoding="utf8") as f:
 			elif m.mode == "Democracy" :
 				demo_msg+=1
 				check_cmd(user, m.msg_body, user.stats_demo)
-				if m.useless:
-					demo_dbls_msg+=1
-					check_cmd(user, m.msg_body, user.stats_demo_dbls)
-				else:
-					demo_wo_dbls_msg+=1
-					check_cmd(user, m.msg_body, user.stats_demo_wo_dbls)
+				if user.name != "zeventplays":
+					if m.useless:
+						demo_dbls_msg+=1
+						check_cmd(user, m.msg_body, user.stats_demo_dbls)
+					else:
+						demo_wo_dbls_msg+=1
+						check_cmd(user, m.msg_body, user.stats_demo_wo_dbls)
 			else:
 				print(f"Error : {m.mode} n'est pas un mode reconnu")
 				exit(-1)
@@ -204,31 +217,41 @@ with open(filename, 'w', encoding="utf8") as f:
 			if m.user_display_name not in alias:
 				alias.append(m.user_display_name)
 
-		if skip:
-			print(user.name)
-			continue
-
 		f.write(f"TOP {top} : ")
 		f.write(user.name + " ")
 		f.write(" AKA " + ", ".join(alias))
 		f.write("\n")
 
+		if (total_msg == 0) : total_msg = 1
+
 		percent_anar = (anar_msg / total_msg) * 100
 		percent_demo = (demo_msg / total_msg) * 100
 
-		f.write(f"=> {"Anarchiste" if anar_msg > demo_msg else "Démocrate"}, ") # Anarchie ou Démocratie
-		f.write(f"{"Droitard" if user.stats["droite"] > user.stats["gauche"] else "Gauchiste"} et ") # Droite ou Gauche
-		f.write(f"{"Useless" if demo_dbls_msg > demo_wo_dbls_msg else "Utile"}\n") # % useless / msg_demo
-		f.write("|=========|=========|============|============|============|============|\n")
-		f.write("|  Input  |  Total  |  Anarchie  | Démocratie | Démo sans  |   Inputs   |\n")
-		f.write(f"|         |         |   {percent_anar:05.2f}%  {" " if percent_anar < 100 else ""}|   {percent_demo:05.2f}%  {" " if percent_demo < 100 else ""}|  doublons  |   useless  |\n")
-		f.write("|=========|=========|============|============|============|============|\n")
-		f.write(f"|         |  {total_msg:6d} |   {anar_msg:6d}   |   {demo_msg:6d}   |   {demo_wo_dbls_msg:6d}   |   {demo_dbls_msg:6d}   |\n")
-		f.write("|=========|=========|============|============|============|============|\n")
-		for k,v in user.stats.items():
-			if v != 0 :
-				f.write(f"|  {k.title():>6} |  {v:6d} |   {user.stats_anar[k]:6d}   |   {user.stats_demo[k]:6d}   |   {user.stats_demo_wo_dbls[k]:6d}   |   {user.stats_demo_dbls[k]:6d}   |\n")
-		f.write("|=========|=========|============|============|============|============|\n")
+		if user.name == "zeventplays":
+			f.write("|=========|=========|\n")
+			f.write("|Resultats|  Total  |\n")
+			f.write("|des polls|         |\n")
+			f.write("|=========|=========|\n")
+			f.write(f"|         |  {total_msg:6d} |\n")
+			f.write("|=========|=========|\n")
+			for k,v in user.stats.items():
+				if v != 0 :
+					f.write(f"|  {k.title():>6} |  {v:6d} |\n")
+			f.write("|=========|=========|\n")
+		else:
+			f.write(f"=> {"Anarchiste" if anar_msg > demo_msg else "Démocrate"}, ") # Anarchie ou Démocratie
+			f.write(f"{"Droitard" if user.stats["droite"] > user.stats["gauche"] else "Gauchiste"} et ") # Droite ou Gauche
+			f.write(f"{"Useless" if demo_dbls_msg > demo_wo_dbls_msg else "Utile"}\n") # % useless / msg_demo
+			f.write("|=========|=========|============|============|============|============|\n")
+			f.write("|  Input  |  Total  |  Anarchie  | Démocratie | Démo sans  |   Inputs   |\n")
+			f.write(f"|         |         |   {percent_anar:05.2f}%  {" " if percent_anar < 100 else ""}|   {percent_demo:05.2f}%  {" " if percent_demo < 100 else ""}|  doublons  |   useless  |\n")
+			f.write("|=========|=========|============|============|============|============|\n")
+			f.write(f"|         |  {total_msg:6d} |   {anar_msg:6d}   |   {demo_msg:6d}   |   {demo_wo_dbls_msg:6d}   |   {demo_dbls_msg:6d}   |\n")
+			f.write("|=========|=========|============|============|============|============|\n")
+			for k,v in user.stats.items():
+				if v != 0 :
+					f.write(f"|  {k.title():>6} |  {v:6d} |   {user.stats_anar[k]:6d}   |   {user.stats_demo[k]:6d}   |   {user.stats_demo_wo_dbls[k]:6d}   |   {user.stats_demo_dbls[k]:6d}   |\n")
+			f.write("|=========|=========|============|============|============|============|\n")
 
 		# print(103*"-")
 		f.write(103*"-")
