@@ -4,9 +4,9 @@ import time
 
 year = "2025"
 
-# files = [f"{year}/01 - [9-5-25] ZEventPlays - ZEvent joue à Pokémon Soul Silver ! - Chat.json", f"{year}/02 - [9-5-25] ZEventPlays - ZEvent 2025 joue à Pokémon version Blanche ! - Chat.json", f"{year}/03 - [9-7-25] ZEventPlays - ZEvent 2025 joue à Pokémon version Blanche ! - Chat.json"]
+files = [f"{year}/01 - [9-5-25] ZEventPlays - ZEvent joue à Pokémon Soul Silver ! - Chat.json", f"{year}/02 - [9-5-25] ZEventPlays - ZEvent 2025 joue à Pokémon version Blanche ! - Chat.json", f"{year}/03 - [9-7-25] ZEventPlays - ZEvent 2025 joue à Pokémon version Blanche ! - Chat.json"]
 
-files = [f"{year}/01 - TEST.json"]
+# files = [f"{year}/01 - TEST.json"]
 
 class User:
 	def __init__(self, _id, name):
@@ -18,6 +18,7 @@ class User:
 		self.stats_demo = {"a":0, "b":0, "x":0, "y":0, "start":0, "select":0, "haut":0, "bas":0, "gauche":0, "droite":0, "l":0, "r":0, "autre":0}
 		self.stats_demo_wo_dbls = {"a":0, "b":0, "x":0, "y":0, "start":0, "select":0, "haut":0, "bas":0, "gauche":0, "droite":0, "l":0, "r":0, "autre":0}
 		self.stats_demo_dbls = {"a":0, "b":0, "x":0, "y":0, "start":0, "select":0, "haut":0, "bas":0, "gauche":0, "droite":0, "l":0, "r":0, "autre":0}
+		self.stats_emotes = {}
 
 	def add_message(self, time, display_name, mode, body, emoticones=None, badges=None, color=None, useless=False):
 		self.messages.append(Message(time, display_name, mode, body, emoticones, badges, color, useless))
@@ -54,9 +55,17 @@ def get_messages(filename, time_offset=0, last=False):
 		msg_fragments = comment["message"]["fragments"]
 		msg_body = re.sub(r"\\\\", r"\\", comment["message"]["body"])
 		msg_badges = comment["message"]["user_badges"]
-		msg_emoticons = comment["message"]["emoticons"]
 		msg_color = comment["message"]["user_color"]
 
+		emoticones = {}
+
+		for frags in msg_fragments:
+			text = frags["text"]
+			if frags["emoticon"] :
+				if text not in emoticones:
+					emoticones[text] = 1
+				else:
+					emoticones[text] += 1
 
 		if user_name == "zeventplays" :
 			if "Anarchie" in msg_body:
@@ -87,7 +96,7 @@ def get_messages(filename, time_offset=0, last=False):
 			if user_id not in msg_dbls and user_name != "ZEventPlays":
 				msg_dbls.append(user_id)
 
-		scrapped_msg[user_id].add_message(msg_time + time_offset, msg_Dname, current_mode, msg_body, useless=useless)
+		scrapped_msg[user_id].add_message(msg_time + time_offset, msg_Dname, current_mode, msg_body, emoticones=emoticones, useless=useless)
 
 		pos += 1
 		if (pos == len(json_data["comments"])):
@@ -156,13 +165,6 @@ for name in files:
 	new_time = timeline_mode[-1]
 	timeline_mode = timeline_mode[:-1]
 
-### DEBUG ###
-for user_id in scrapped_msg:
-	print(f"id : {scrapped_msg[user_id].id} name : {scrapped_msg[user_id].name}\nMessages :")
-	for msg in scrapped_msg[user_id].messages:
-		print(f"\t - [{msg.msg_body}] => {'Useless' if msg.useless else 'Useful'}")
-### END DEBUG ###
-
 total_time = to_hms(timeline_mode[-1])
 anar_hours = to_hms(time_anar)
 demo_hours = to_hms(time_demo)
@@ -170,6 +172,10 @@ anar_moyenne = to_hms(time_anar // nb_anar)
 demo_moyenne = to_hms(time_demo // nb_demo)
 
 filename = year + "_ZPP_Datas.txt"
+
+MegaphoneZ_total_count = 0
+MegaphoneZ_max_count = 0
+MegaphoneZ_max_name = "Personne"
 
 with open(filename, 'w', encoding="utf8") as f:
 	f.write(f"{nb_anar} Anarchies pour {nb_demo} Démocraties en {total_time[0]:>02d}h {total_time[1]:>02d}m {total_time[2]:>02d}s\n")
@@ -184,6 +190,9 @@ with open(filename, 'w', encoding="utf8") as f:
 	for user in scrapped_ordered.values():
 		total_msg, anar_msg, demo_msg, demo_wo_dbls_msg, demo_dbls_msg = 0, 0, 0, 0, 0
 		alias = []
+
+		MegaphoneZ_count = 0
+
 		for m in user.messages:
 
 			if m.user_display_name == "ZEventPlays":
@@ -216,6 +225,19 @@ with open(filename, 'w', encoding="utf8") as f:
 			check_cmd(user, m.msg_body, user.stats)
 			if m.user_display_name not in alias:
 				alias.append(m.user_display_name)
+
+			for k, v in m.msg_emoticones.items():
+				if k == "MegaphoneZ" : MegaphoneZ_count += v
+				if k not in user.stats_emotes:
+					user.stats_emotes[k] = v
+				else:
+					user.stats_emotes[k] += v
+		MegaphoneZ_total_count += MegaphoneZ_count
+		if MegaphoneZ_count > MegaphoneZ_max_count:
+			MegaphoneZ_max_count = MegaphoneZ_count
+			MegaphoneZ_max_name = user.name
+
+		user.stats_emotes = dict(sorted(user.stats_emotes.items(), key=lambda item: item[1], reverse=True))
 
 		f.write(f"TOP {top} : ")
 		f.write(user.name + " ")
@@ -252,12 +274,28 @@ with open(filename, 'w', encoding="utf8") as f:
 				if v != 0 :
 					f.write(f"|  {k.title():>6} |  {v:6d} |   {user.stats_anar[k]:6d}   |   {user.stats_demo[k]:6d}   |   {user.stats_demo_wo_dbls[k]:6d}   |   {user.stats_demo_dbls[k]:6d}   |\n")
 			f.write("|=========|=========|============|============|============|============|\n")
+			f.write("\n")
+			f.write("|==========================================================|============|\n")
+			f.write("| Emoticone                                                |   Total    |\n")
+			f.write("|==========================================================|============|\n")
+			if user.stats_emotes:
+				for k, v in user.stats_emotes.items():
+					f.write(f"|  {k.title():<55} |   {v:6d}   |\n")
+			else:
+				f.write("|                                                          |          0 |\n")
+			f.write("|==========================================================|============|\n")
 
-		# print(103*"-")
 		f.write(103*"-")
 		f.write("\n")
 
 		top+= 1
+
+	f.write("|==========================================================|============|\n")
+	f.write("|                                                          |   Total    |\n")
+	f.write("|==========================================================|============|\n")
+	f.write(f"|  MegaphoneZ                                              |   {MegaphoneZ_total_count:6d}   |\n")
+	f.write(f"|  {MegaphoneZ_max_name:<55} |   {MegaphoneZ_max_count:6d}   |\n")
+	f.write("|==========================================================|============|\n")
 
 	# yy[user.name] = (user.stats["y"], total_msg, (user.stats["y"] / total_msg) * 100)
 	# yy = dict(sorted(yy.items(), key=lambda item: item[1][2], reverse=True))
